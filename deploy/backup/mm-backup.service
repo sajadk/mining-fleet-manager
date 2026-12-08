@@ -1,0 +1,14 @@
+# /etc/systemd/system/mm-backup.service
+[Unit]
+Description=mm-miners encrypted backup to S3 (write-only)
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/mm-backup
+# Hardening: the script needs network + its own dirs, nothing else.
+PrivateTmp=true
+ProtectHome=true
+NoNewPrivileges=true
