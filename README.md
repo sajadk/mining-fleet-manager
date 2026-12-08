@@ -69,6 +69,7 @@ the kit's 42**, `config/fortify.php` didn't exist, and there was no `.github/wor
 installer interactively, and the same checks then showed 42 passing tests and 2FA already enabled.
 
 **Other things the checks caught in AI-written code:**
+
 - `vue-tsc` failed with 11 errors in the miners page. They were caused by a single
   `placeholder="stratum+ssl://…"` attribute, whose `//` threw off the template type-checking for the
   rest of the file. Binding the value from the script fixed it.
