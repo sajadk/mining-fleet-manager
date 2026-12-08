@@ -31,55 +31,55 @@ composer run dev          # http://localhost:8000
 
 See **[CODE_REVIEW.md](CODE_REVIEW.md)**: 11 issues in `updatePool()`, 9 in `avatar()`, and the fixed code used in this repo.
 
-## Part 3: deployment on a fresh Ubuntu server
+## Part 3: Deployment on a fresh Ubuntu server
 
-**Base (Ubuntu 24.04 LTS).** Create a sudo user and set SSH to keys only (`PermitRootLogin no`, `PasswordAuthentication no`). Enable `unattended-upgrades` and install `fail2ban`.
-`apt install nginx mysql-server php8.3-fpm php8.3-{mysql,mbstring,xml,curl,zip,gd,intl,bcmath} composer certbot python3-certbot-nginx`.
+- **Server:** Ubuntu 24.04 LTS. Sudo user, SSH keys only (`PermitRootLogin no`), `unattended-upgrades`,
+  `fail2ban`. Install `nginx`, `php8.3-fpm` (+ `mysql`, `mbstring`, `xml`, `gd`, `intl`, `zip`, `bcmath`),
+  `mysql-server` (bound to `127.0.0.1`), `composer`, `certbot`.
+- **Firewall:** `ufw default deny incoming`, allow `OpenSSH` (ideally only from a VPN/office IP) and
+  `Nginx Full`.
+- **App:** code owned by a `deploy` user; only `storage/` and `bootstrap/cache/` writable by `www-data`.
+  `APP_ENV=production`, `APP_DEBUG=false`, a DB user limited to this schema with no `UPDATE`/`DELETE` on
+  `pool_change_logs`. `composer install --no-dev -o`, `npm ci && npm run build`, `migrate --force`, `optimize`.
+- **Web server:** [`deploy/nginx/mm-miners.conf`](deploy/nginx/mm-miners.conf): the root is `public/`, and
+  **only `/index.php` is passed to PHP-FPM**. Every other `*.php` path returns 404, so an uploaded script
+  can never run.
+- **SSL:** `certbot --nginx` (HTTP→HTTPS redirect and automatic renewal), with HSTS enabled.
 
-**Firewall.** `ufw default deny incoming && ufw allow OpenSSH && ufw allow 'Nginx Full' && ufw enable`. Ideally restrict SSH to the office or VPN IP. MySQL listens on `127.0.0.1` only.
+**Backups someone with web-server access can't read or delete** ([`deploy/backup/`](deploy/backup/)):
 
-**App.** Code goes in `/var/www/mm-miners`, owned by a `deploy` user. Only `storage/` and `bootstrap/cache/` are writable by `www-data`. In `.env`: `APP_ENV=production`, `APP_DEBUG=false`, and a DB user limited to this schema (with no `UPDATE`/`DELETE` on `pool_change_logs`). Then run `composer install --no-dev -o`, `npm ci && npm run build`, `php artisan migrate --force` and `php artisan optimize`.
-
-**Web server + PHP.** Use [`deploy/nginx/mm-miners.conf`](deploy/nginx/mm-miners.conf). The root is `public/`, and **only `/index.php` is passed to PHP-FPM**. Any other `*.php` path returns 404, so an uploaded script can't run even if one got into the web root. In `php.ini`, set `expose_php=Off` and `upload_max_filesize=4M`, and keep FPM's default `security.limit_extensions=.php`.
-
-**SSL.** Run `certbot --nginx -d miners.example.com`. It sets up an HTTP→HTTPS redirect and automatic renewal through the systemd timer. HSTS is enabled in the Nginx config.
-
-**Backups that someone with web-server access can't read or delete.**
-
-1. **Can't read:** dumps are encrypted _on the server_ with an [`age`](https://age-encryption.org) **public** key. The private key is kept offline (in a password manager or on a hardware key), so the server never holds anything that can decrypt a backup. The script, its credentials and the read-only `mysqldump` user's `my.cnf` live in `/etc/mm-backup`, owned by `root:root` with mode `0600`, so `www-data` can't read them. The script runs as root from a systemd timer ([`deploy/backup/`](deploy/backup/)).
-2. **Can't delete:** an S3 bucket, ideally in a separate AWS account, with **Versioning + Object Lock in COMPLIANCE mode** (default retention 30 days). The server's IAM user has **only `s3:PutObject`** on `prod/*` ([policy](deploy/backup/s3-backup-writer-policy.json)), with no Get, List or Delete. Even with root on the server, an attacker can add new objects but can't read, overwrite or delete existing ones, and in compliance mode nobody can delete them before retention expires. A lifecycle rule expires old versions after retention to control cost.
-3. `APP_KEY` is stored separately, offline. Without it, the 2FA secrets in a restored database can't be decrypted. A test restore is done monthly.
+- **Can't read:** dumps are encrypted on the server with an `age` **public** key; the private key is kept
+  offline. The script and its credentials are `root:root 0600` and run from a root systemd timer, so
+  `www-data` can't read them.
+- **Can't delete:** the S3 bucket has **Versioning + Object Lock (compliance mode, 30 days)**, and the
+  server's IAM user may only `s3:PutObject`
+  ([policy](deploy/backup/s3-backup-writer-policy.json)), with no Get, List or Delete. Even root on the
+  server can only add backups, never read, overwrite or delete them.
+- `APP_KEY` is stored offline as well (2FA secrets can't be decrypted without it), and restores are
+  tested monthly.
 
 ## Part 4: AI workflow
 
-**Tool:** Claude (Anthropic) in the claude.ai app. Claude drafted most of the code, tests and docs as a
-file overlay. I set up the project, applied the overlay one commit at a time, ran every check, reviewed
-each diff, and made every commit and PR myself.
+**Tool:** Claude (Anthropic) in the claude.ai app. Claude drafted most of the code, tests and docs; I set up
+the project, applied the work one commit at a time, ran every check, reviewed each diff, and made every
+commit and PR.
 
-**Where the AI got it wrong: a "successful" install that wasn't.**
-When `laravel new` failed earlier, Claude suggested re-running it as
-`laravel new mining-fleet-manager --php 2>&1 | tee ~/laravel-new.log` to capture the error.
-Piping the output means the CLI isn't attached to a terminal, so it ran non-interactively: it skipped
-every prompt and installed a plain Laravel app **without the Vue starter kit**, then still printed
-"Application ready". Nothing looked wrong.
+**Where the AI got it wrong:** to capture an installer error, Claude suggested
+`laravel new … 2>&1 | tee laravel-new.log`. Piping the output made the CLI non-interactive, so it skipped
+every prompt and installed a plain Laravel app **without the starter kit**, while still printing
+"Application ready".
 
-**How I caught it:** I didn't trust the success message. I ran a set of post-install checks and the
-results didn't match what the starter kit should produce: `php artisan test` ran **2 tests instead of
-the kit's 42**, `config/fortify.php` didn't exist, and there was no `.github/workflows`. I re-ran the
-installer interactively, and the same checks then showed 42 passing tests and 2FA already enabled.
+**How I caught it:** I didn't trust the success message and ran post-install checks: `php artisan test` ran
+**2 tests instead of the kit's 42**, `config/fortify.php` was missing, and there was no `.github/workflows`.
+Re-running the installer interactively fixed it.
 
-**Other things the checks caught in AI-written code:**
+The project's own checks also caught two issues in AI-written code:
 
-- `vue-tsc` failed with 11 errors in the miners page. They were caused by a single
-  `placeholder="stratum+ssl://…"` attribute, whose `//` threw off the template type-checking for the
-  rest of the file. Binding the value from the script fixed it.
-- PHPStan flagged the port check in the `StratumUrl` rule: `$port > 65535` can never be true, because
-  `parse_url()` already returns `false` for those ports. The other half of the check, rejecting
-  `:0`, does matter, because `parse_url()` returns `0` for it. I rewrote it as an explicit 1–65535 check
-  and re-ran the URL edge cases.
-- AI-written files (PHP, Vue and Markdown) didn't match the project's formatters (Pint, `vp check`),
-  and CI failed on the first docs PR until I ran the formatters.
-- `gh pr create --fill` gave a PR with an empty description. I noticed that and added a proper one.
+- **`vue-tsc`:** 11 errors in the miners page, all caused by one `placeholder="stratum+ssl://…"` attribute
+  whose `//` broke template type-checking. Binding the value from the script fixed it.
+- **PHPStan:** in `StratumUrl`, `$port > 65535` could never be true, because `parse_url()` already rejects
+  those ports, while `:0` does get through. It's now an explicit 1–65535 check, verified against the URL
+  edge cases.
 
-**Takeaway:** AI output that looks finished still has to pass the same checks as anything else. A tool
-printing "success", or code that reads correctly, is not the same as working. I verify the result.
+**Takeaway:** a tool printing "success", or code that reads correctly, isn't proof that it works. I check
+the result.
