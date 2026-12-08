@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\StratumUrl;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateMinerPoolRequest extends FormRequest
@@ -16,6 +17,9 @@ class UpdateMinerPoolRequest extends FormRequest
         return $this->user()?->can('update', $this->route('miner')) ?? false;
     }
 
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
     public function rules(): array
     {
         return [

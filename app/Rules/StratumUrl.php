@@ -48,7 +48,11 @@ class StratumUrl implements ValidationRule
             return;
         }
 
-        if ($parts['port'] < 1 || $parts['port'] > 65535) {
+        // parse_url() already returns false for ports above 65535, but it does
+        // return 0 for ":0", so the lower bound must be checked here.
+        $validPort = filter_var($parts['port'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 65535]]);
+
+        if ($validPort === false) {
             $fail($message);
 
             return;

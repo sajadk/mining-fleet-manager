@@ -32,11 +32,13 @@ class PoolChangeLog extends Model
         static::deleting(fn () => throw new LogicException('Audit log entries cannot be deleted.'));
     }
 
+    /** @return BelongsTo<Miner, $this> */
     public function miner(): BelongsTo
     {
         return $this->belongsTo(Miner::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

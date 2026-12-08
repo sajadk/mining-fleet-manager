@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Rules\StratumUrl;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreMinerRequest extends FormRequest
@@ -12,6 +13,9 @@ class StoreMinerRequest extends FormRequest
         return $this->user() !== null;
     }
 
+    /**
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
     public function rules(): array
     {
         return [
