@@ -1,0 +1,11 @@
+# /etc/systemd/system/mm-backup.timer  ->  sudo systemctl enable --now mm-backup.timer
+[Unit]
+Description=Nightly encrypted, write-only backup of mm-miners
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
