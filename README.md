@@ -52,10 +52,33 @@ See **[CODE_REVIEW.md](CODE_REVIEW.md)**: 11 issues in `updatePool()`, 9 in `ava
 
 ## Part 4: AI workflow
 
-**Tool:** Claude (Anthropic) in claude.ai, used to plan the build, write the first drafts of the code, tests and README, and review them. I ran Composer, the test suite and every commit myself, and reviewed each file before committing.
+**Tool:** Claude (Anthropic) in the claude.ai app. Claude drafted most of the code, tests and docs as a
+file overlay. I set up the project, applied the overlay one commit at a time, ran every check, reviewed
+each diff, and made every commit and PR myself.
 
-**Where the AI got it wrong:** in its plan, the AI proposed testing "a PHP file renamed to .jpg is rejected" with `UploadedFile::fake()->createWithContent('shell.jpg', '<?php …')`. That test would have passed, but for the wrong reason. Laravel's fake upload reports its MIME type from the **filename** (`Illuminate\Http\Testing\MimeType::from`), so the fake file claims to be `image/jpeg`, and the content-sniffing rules (`image`, `mimes`) are never exercised. The only thing rejecting it would have been the `dimensions` rule failing on `getimagesize()`. If someone later removed that rule, the test would still pass while real PHP uploads got through the MIME checks.
+**Where the AI got it wrong: a "successful" install that wasn't.**
+When `laravel new` failed earlier, Claude suggested re-running it as
+`laravel new mining-fleet-manager --php 2>&1 | tee ~/laravel-new.log` to capture the error.
+Piping the output means the CLI isn't attached to a terminal, so it ran non-interactively: it skipped
+every prompt and installed a plain Laravel app **without the Vue starter kit**, then still printed
+"Application ready". Nothing looked wrong.
 
-**How it was caught:** while writing the test, the AI flagged its own plan as suspect. I didn't take that on trust: I checked it with `finfo` against the same bytes (`text/x-php`), and the last test in `AvatarUploadTest.php` now **pins the difference** (the fake reports `image/jpeg`, a real `UploadedFile` reports `text/x-php`). All upload tests build real `UploadedFile` objects from bytes on disk.
+**How I caught it:** I didn't trust the success message. I ran a set of post-install checks and the
+results didn't match what the starter kit should produce: `php artisan test` ran **2 tests instead of
+the kit's 42**, `config/fortify.php` didn't exist, and there was no `.github/workflows`. I re-ran the
+installer interactively, and the same checks then showed 42 passing tests and 2FA already enabled.
 
-**Takeaway:** for security tests, I now check _why_ a test passes, not just _that_ it passes.
+**Other things the checks caught in AI-written code:**
+- `vue-tsc` failed with 11 errors in the miners page. They were caused by a single
+  `placeholder="stratum+ssl://…"` attribute, whose `//` threw off the template type-checking for the
+  rest of the file. Binding the value from the script fixed it.
+- PHPStan flagged the port check in the `StratumUrl` rule: `$port > 65535` can never be true, because
+  `parse_url()` already returns `false` for those ports. The other half of the check, rejecting
+  `:0`, does matter, because `parse_url()` returns `0` for it. I rewrote it as an explicit 1–65535 check
+  and re-ran the URL edge cases.
+- AI-written files (PHP, Vue and Markdown) didn't match the project's formatters (Pint, `vp check`),
+  and CI failed on the first docs PR until I ran the formatters.
+- `gh pr create --fill` gave a PR with an empty description. I noticed that and added a proper one.
+
+**Takeaway:** AI output that looks finished still has to pass the same checks as anything else. A tool
+printing "success", or code that reads correctly, is not the same as working. I verify the result.
