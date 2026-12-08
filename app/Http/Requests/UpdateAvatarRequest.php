@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateAvatarRequest extends FormRequest
@@ -20,7 +21,7 @@ class UpdateAvatarRequest extends FormRequest
      * A PHP script renamed to .jpg fails here with a 422.
      * Layer 2 (re-encoding) lives in App\Services\AvatarProcessor.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
