@@ -34,10 +34,10 @@ const mainNavItems: NavItem[] = [
         href: '/miners',
         icon: Pickaxe,
     },
-    { 
-        title: 'Profile picture', 
-        href: '/profile/avatar', 
-        icon: ImageUp 
+    {
+        title: 'Profile picture',
+        href: '/profile/avatar',
+        icon: ImageUp,
     },
 ];
 
