@@ -52,8 +52,6 @@ See **[CODE_REVIEW.md](CODE_REVIEW.md)**: 11 issues in `updatePool()`, 9 in `ava
 
 ## Part 4: AI workflow
 
-<!-- DRAFT: rewrite in your own words, and keep only what you saw happen yourself. -->
-
 **Tool:** Claude (Anthropic) in claude.ai, used to plan the build, write the first drafts of the code, tests and README, and review them. I ran Composer, the test suite and every commit myself, and reviewed each file before committing.
 
 **Where the AI got it wrong:** in its plan, the AI proposed testing "a PHP file renamed to .jpg is rejected" with `UploadedFile::fake()->createWithContent('shell.jpg', '<?php …')`. That test would have passed, but for the wrong reason. Laravel's fake upload reports its MIME type from the **filename** (`Illuminate\Http\Testing\MimeType::from`), so the fake file claims to be `image/jpeg`, and the content-sniffing rules (`image`, `mimes`) are never exercised. The only thing rejecting it would have been the `dimensions` rule failing on `getimagesize()`. If someone later removed that rule, the test would still pass while real PHP uploads got through the MIME checks.
